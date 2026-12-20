@@ -86,7 +86,9 @@ export class MetaClient {
   constructor(
     private readonly token: string,
     apiVersion = "v26.0",
-    private readonly fetchFn: FetchFn = fetch,
+    // Wrapped, not `fetch` itself: Workers throw "Illegal invocation" when
+    // fetch is called as a method (this.fetchFn(...)) of another object.
+    private readonly fetchFn: FetchFn = (input, init) => fetch(input, init),
   ) {
     this.base = `https://graph.facebook.com/${apiVersion}`;
   }

@@ -10,7 +10,9 @@ export interface Notifier {
 export class TelegramNotifier implements Notifier {
   constructor(
     private readonly botToken: string,
-    private readonly fetchFn: FetchFn = fetch,
+    // Wrapped, not `fetch` itself: Workers throw "Illegal invocation" when
+    // fetch is called as a method of another object.
+    private readonly fetchFn: FetchFn = (input, init) => fetch(input, init),
   ) {}
 
   async send(chatId: string, html: string): Promise<void> {
