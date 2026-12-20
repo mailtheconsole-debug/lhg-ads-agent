@@ -1,0 +1,26 @@
+name = "lhg-ads-agent"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# Daily 07:00 Africa/Lagos = 06:00 UTC (Lagos has no DST).
+[triggers]
+crons = ["0 6 * * *"]
+
+[vars]
+META_API_VERSION = "v26.0"
+CLAUDE_MODEL = "claude-opus-5-5"
+
+# Fan-out: the cron enqueues one message per active client; each client
+# runs in its own consumer invocation (batch size 1) so one client's
+# errors, CPU time or rate limits never affect another's.
+[[queues.producers]]
+queue = "ads-agent-clients"
+binding = "CLIENT_QUEUE"
+
+[[queues.consumers]]
+queue = "ads-agent-clients"
+max_batch_size = 1
+max_retries = 2
+
+[observability]
+enabled = true

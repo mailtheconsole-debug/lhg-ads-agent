@@ -1,0 +1,25 @@
+# Copy to .dev.vars (git-ignored) and fill in. Never commit real values.
+# Production: set each with `npx wrangler secret put NAME`.
+
+# Claude (the only paid service)
+ANTHROPIC_API_KEY=
+
+# Supabase (Project Settings > API). Use the service_role / secret key, never the anon key.
+SUPABASE_URL=
+SUPABASE_SERVICE_ROLE_KEY=
+# Only used by the local migration script (Project Settings > Database > Connection string, session pooler).
+SUPABASE_DB_URL=
+
+# Telegram: one bot for all clients. Admin chat gets error alerts for every client.
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_ADMIN_CHAT_ID=
+
+# Meta: Levi's System User token + ad accounts. Only read by `npm run add_client`,
+# which stores the token encrypted in the clients table. The Worker never reads these.
+META_ACCESS_TOKEN=
+META_AD_ACCOUNT_IDS=act_123,act_456
+
+# Generated locally: 32 random bytes, base64. Encrypts Meta tokens at rest.
+ENCRYPTION_KEY=
+# Generated locally: protects the manual POST /run endpoint.
+ADMIN_TOKEN=

@@ -1,0 +1,36 @@
+{
+  "name": "lhg-ads-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Multi-client Meta ads agent: daily read-only reporter (Phase 1).",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --test-scheduled",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "migrate": "tsx scripts/migrate.ts",
+    "add_client": "tsx scripts/add_client.ts",
+    "run_once": "tsx scripts/run_once.ts",
+    "gen_secrets": "tsx scripts/gen_secrets.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "@supabase/supabase-js": "^2.120.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@types/node": "^26.6.12",
+    "dotenv": "^18.0.10",
+    "postgres": "^4.3.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.176.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261216.1": true
+  }
+}
