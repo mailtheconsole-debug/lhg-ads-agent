@@ -13,7 +13,8 @@
     "migrate": "tsx scripts/migrate.ts",
     "add_client": "tsx scripts/add_client.ts",
     "run_once": "tsx scripts/run_once.ts",
-    "gen_secrets": "tsx scripts/gen_secrets.ts"
+    "gen_secrets": "tsx scripts/gen_secrets.ts",
+    "set_webhook": "tsx scripts/set_webhook.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",

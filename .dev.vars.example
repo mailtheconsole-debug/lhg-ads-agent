@@ -13,6 +13,10 @@ SUPABASE_DB_URL=
 # Telegram: one bot for all clients. Admin chat gets error alerts for every client.
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_ADMIN_CHAT_ID=
+# Random secret Telegram sends with each button click (npm run gen_secrets fills it)
+TELEGRAM_WEBHOOK_SECRET=
+# Optional: comma-separated Telegram user ids allowed to approve (default: TELEGRAM_ADMIN_CHAT_ID)
+TELEGRAM_APPROVER_IDS=
 
 # Meta: Levi's System User token + ad accounts. Only read by `npm run add_client`,
 # which stores the token encrypted in the clients table. The Worker never reads these.

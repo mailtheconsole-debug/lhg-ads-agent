@@ -37,6 +37,7 @@ export interface MetaInsightRow {
 export interface MetaObject {
   id: string;
   name?: string;
+  adset_id?: string;
   effective_status?: string;
   daily_budget?: string;
   lifetime_budget?: string;
@@ -135,9 +136,19 @@ export class MetaClient {
     });
   }
 
+  /** One row per object per day for the last 30 days (for streak and fatigue rules). */
+  getDailyInsights(metaAccountId: string, level: Level): Promise<MetaInsightRow[]> {
+    return this.getAll(`${metaAccountId}/insights`, {
+      level,
+      date_preset: "last_30d",
+      time_increment: "1",
+      fields: INSIGHT_FIELDS,
+    });
+  }
+
   getObjects(metaAccountId: string, level: Level): Promise<MetaObject[]> {
     const edge = level === "ad" ? "ads" : level === "adset" ? "adsets" : "campaigns";
-    const fields = level === "ad" ? "id,name,effective_status" : "id,name,effective_status,daily_budget,lifetime_budget";
+    const fields = level === "ad" ? "id,name,effective_status,adset_id" : "id,name,effective_status,daily_budget,lifetime_budget";
     return this.getAll(`${metaAccountId}/${edge}`, { fields });
   }
 }

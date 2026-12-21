@@ -1,7 +1,7 @@
 // Cloudflare Worker entry.
 // - scheduled: daily cron enqueues one job per active client
 // - queue: processes exactly one client per invocation
-// - fetch: health check + admin-only manual trigger
+// - fetch: health check, admin-only manual trigger, Telegram button webhook
 
 import { ClaudeAnalyst } from "./analyst";
 import { makeSupabase, SupabaseDb } from "./db";
@@ -9,6 +9,7 @@ import { MetaClient } from "./meta";
 import { runClient, type RunDeps } from "./run";
 import { TelegramNotifier } from "./telegram";
 import type { ClientJob, Env } from "./types";
+import { handleTelegramUpdate, timingSafeEqual } from "./webhook";
 
 function makeDeps(env: Env): RunDeps {
   return {
@@ -30,11 +31,10 @@ async function enqueueAll(env: Env): Promise<number> {
   return ids.length;
 }
 
-function timingSafeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
+/** Telegram user ids allowed to press Approve/Reject. Defaults to the admin chat (a private chat's id is the user's id). */
+function approverIds(env: Env): Set<string> {
+  const raw = env.TELEGRAM_APPROVER_IDS ?? env.TELEGRAM_ADMIN_CHAT_ID ?? "";
+  return new Set(raw.split(",").map((s) => s.trim()).filter(Boolean));
 }
 
 export default {
@@ -73,6 +73,26 @@ export default {
         return Response.json({ enqueued: 1 });
       }
       return Response.json({ enqueued: await enqueueAll(env) });
+    }
+
+    if (url.pathname === "/telegram" && req.method === "POST") {
+      const secret = req.headers.get("x-telegram-bot-api-secret-token") ?? "";
+      if (!env.TELEGRAM_WEBHOOK_SECRET || !timingSafeEqual(secret, env.TELEGRAM_WEBHOOK_SECRET)) {
+        return new Response("unauthorized", { status: 401 });
+      }
+      try {
+        const update = await req.json();
+        const deps = makeDeps(env);
+        await handleTelegramUpdate(update as Parameters<typeof handleTelegramUpdate>[0], {
+          db: deps.db,
+          notifier: deps.notifier,
+          approverIds: approverIds(env),
+        });
+      } catch (e) {
+        console.error(`telegram webhook: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      // Always 200 so Telegram does not retry the same update forever.
+      return new Response("ok");
     }
 
     return new Response("not found", { status: 404 });

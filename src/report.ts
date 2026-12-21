@@ -1,7 +1,7 @@
 // Deterministic report building: totals, rankings and Telegram formatting.
 // No API calls. Rankings are sorts, not thresholds (rules arrive in Phase 2).
 
-import type { AccountRow, ClientRow, DateRange, SnapshotInput } from "./types";
+import type { AccountRow, ClientRow, DateRange, DecisionRow, SnapshotInput } from "./types";
 
 export interface Totals {
   spend: number;
@@ -23,7 +23,7 @@ export interface AdLine {
 }
 
 export interface AccountSummary {
-  account: Pick<AccountRow, "id" | "meta_account_id" | "name" | "currency" | "objective" | "target_cpa" | "target_cpc" | "target_ctr" | "target_hook_rate" | "target_roas">;
+  account: Pick<AccountRow, "id" | "meta_account_id" | "name" | "currency" | "objective" | "target_cpa" | "target_cpc" | "target_ctr" | "target_hook_rate" | "target_roas" | "analyst_notes">;
   yesterday: Totals;
   last7d: Totals;
   winners: AdLine[];
@@ -141,7 +141,7 @@ export function formatReport(
   summaries: AccountSummary[],
   analysis: string | null,
 ): string {
-  const out: string[] = [`<b>📊 Daily ads report: ${escapeHtml(client.name)}</b>`, `<i>${date} · read-only, no changes made</i>`, ""];
+  const out: string[] = [`<b>📊 Daily ads report: ${escapeHtml(client.name)}</b>`, `<i>${date} · nothing changes without your approval</i>`, ""];
 
   for (const s of summaries) {
     const cur = s.account.currency;
@@ -160,6 +160,72 @@ export function formatReport(
   out.push("<b>🧠 Analysis</b>");
   out.push(analysis ? escapeHtml(analysis) : "<i>Analysis unavailable today; numbers above are complete.</i>");
   return out.join("\n");
+}
+
+// ------------------------------------------------------------ decisions
+
+export const RULE_LABELS: Record<string, string> = {
+  dead_hook: "Dead hook",
+  weak_hold: "Weak hold",
+  low_ctr: "Low CTR",
+  expensive_click: "Expensive click",
+  early_winner: "Early winner",
+  kill: "Kill (spend, no purchases)",
+  bleeder: "Bleeder",
+  scale: "Scale",
+  fatigue: "Creative fatigue",
+};
+
+function actionLine(d: DecisionRow, cur: string | null): string {
+  const what = d.level === "adset" ? "ad set" : d.level;
+  const name = escapeHtml(d.object_name ?? d.object_id);
+  const a = d.action === "watch" ? d.original_action : d.action;
+  switch (a) {
+    case "pause":
+      return `⏸ <b>Pause ${what}</b>: ${name}`;
+    case "budget_up":
+      return `📈 <b>Raise budget</b> ${money(d.current_value, cur)} → ${money(d.proposed_value, cur)}/day: ${name}`;
+    case "budget_down":
+      return `📉 <b>Cut budget</b> ${money(d.current_value, cur)} → ${money(d.proposed_value, cur)}/day: ${name}`;
+    default:
+      return `🚩 <b>Flag ${what}</b>: ${name}`;
+  }
+}
+
+/** One decision as a Telegram message (HTML). `status` appends the outcome line. */
+export function formatDecision(d: DecisionRow, currency: string | null, status?: string): string {
+  const lines = [actionLine(d, currency), `<i>Rule: ${escapeHtml(RULE_LABELS[d.rule_triggered] ?? d.rule_triggered)}</i>`, "", escapeHtml(d.reasoning)];
+  if (d.est_impact) lines.push("", `<i>Est. impact: ${escapeHtml(d.est_impact)}</i>`);
+  if (d.copy_angles && d.copy_angles.length) {
+    lines.push("", "<b>New angles to test:</b>", ...d.copy_angles.map((c, i) => `${i + 1}. ${escapeHtml(c)}`));
+  }
+  if (status) lines.push("", status);
+  else if (d.action !== "flag") lines.push("", "<i>Dry run: approving records your choice only. Nothing changes in Meta.</i>");
+  return lines.join("\n");
+}
+
+export function decisionButtons(d: DecisionRow): { text: string; data: string }[][] {
+  const flag = d.action === "flag";
+  return [[
+    { text: flag ? "✅ Agree" : "✅ Approve", data: `a:${d.id}` },
+    { text: flag ? "❌ Disagree" : "❌ Reject", data: `r:${d.id}` },
+  ]];
+}
+
+export function formatWatchList(noted: DecisionRow[], learning: number, lowData: number, hidden: number): string | null {
+  const lines: string[] = [];
+  if (noted.length) {
+    lines.push("👀 <b>Watching, not acting yet</b>");
+    for (const d of noted) {
+      lines.push(`• ${escapeHtml(d.object_name ?? d.object_id)} (${escapeHtml(RULE_LABELS[d.rule_triggered] ?? d.rule_triggered)}): ${escapeHtml(d.reasoning)}`);
+    }
+  }
+  const counts: string[] = [];
+  if (learning) counts.push(`${learning} in the 72h learning window`);
+  if (lowData) counts.push(`${lowData} with too little spend to judge yet`);
+  if (hidden) counts.push(`${hidden} more decisions not shown (limit per day)`);
+  if (counts.length) lines.push(lines.length ? "" : "", `<i>Skipped: ${counts.join(" · ")}.</i>`);
+  return lines.length ? lines.join("\n").trim() : null;
 }
 
 /** Telegram caps messages at 4096 chars; split on line boundaries. */

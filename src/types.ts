@@ -31,6 +31,42 @@ export interface AccountRow {
   daily_budget_cap: number | null;
   dry_run: boolean;
   rules_profile: string;
+  analyst_notes?: string | null;
+}
+
+export type DecisionAction = "pause" | "resume" | "budget_up" | "budget_down" | "flag" | "watch";
+export type DecisionStatus = "pending" | "approved" | "rejected" | "executed" | "failed" | "noted" | "expired";
+
+/** A decision before client_id is attached (the scoped DB attaches it). */
+export interface DecisionInput {
+  account_id: string;
+  run_id: string | null;
+  level: "campaign" | "adset" | "ad";
+  object_id: string;
+  object_name: string | null;
+  rule_triggered: string;
+  action: DecisionAction;
+  original_action: string;
+  current_value: number | null;
+  proposed_value: number | null;
+  facts: Record<string, unknown>;
+  also_triggered: string[];
+  reasoning: string;
+  est_impact: string | null;
+  copy_angles: string[] | null;
+  status: DecisionStatus;
+}
+
+export interface DecisionRow extends DecisionInput {
+  id: string;
+  client_id: string;
+  created_at: string;
+  telegram_chat_id: string | null;
+  telegram_message_id: number | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  reject_reason: string | null;
+  reject_prompt_message_id: number | null;
 }
 
 /** A snapshot row before client_id is attached (the scoped DB attaches it). */
@@ -70,6 +106,8 @@ export interface Env {
   SUPABASE_SERVICE_ROLE_KEY: string;
   TELEGRAM_BOT_TOKEN: string;
   TELEGRAM_ADMIN_CHAT_ID?: string;
+  TELEGRAM_WEBHOOK_SECRET?: string;
+  TELEGRAM_APPROVER_IDS?: string;
   ENCRYPTION_KEY: string;
   ADMIN_TOKEN?: string;
   META_API_VERSION?: string;

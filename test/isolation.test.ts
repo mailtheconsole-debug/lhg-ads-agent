@@ -8,7 +8,7 @@ import { SupabaseClientDb, SupabaseDb } from "../src/db";
 import { MetaClient } from "../src/meta";
 import { runClient, type RunDeps } from "../src/run";
 import type { SnapshotInput } from "../src/types";
-import { FakeSupabase, fakeMetaFetch, type MetaCall } from "./fakes";
+import { FakeNotifier, FakeSupabase, fakeMetaFetch, type MetaCall } from "./fakes";
 
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -17,6 +17,7 @@ const KEY = generateKeyB64();
 let sb: FakeSupabase;
 let metaCalls: MetaCall[];
 let sent: { chatId: string; html: string }[];
+let notifier: FakeNotifier;
 let analystInputs: string[];
 
 async function setup(failAccounts = new Set<string>()): Promise<RunDeps> {
@@ -33,19 +34,20 @@ async function setup(failAccounts = new Set<string>()): Promise<RunDeps> {
     runs: [],
   });
   metaCalls = [];
-  sent = [];
+  notifier = new FakeNotifier();
+  sent = notifier.sent;
   analystInputs = [];
   const analyst: Analyst = {
     analyze: async (input) => {
       analystInputs.push(JSON.stringify(input));
-      return "Plain-English analysis.";
+      return { briefing: "Plain-English analysis.", reviews: [] };
     },
   };
   return {
     db: new SupabaseDb(sb as never),
     makeMeta: (token) => new MetaClient(token, "v26.0", fakeMetaFetch(metaCalls, failAccounts)),
     analyst,
-    notifier: { send: async (chatId, html) => void sent.push({ chatId, html }) },
+    notifier,
     encryptionKey: KEY,
     now: () => new Date("2026-12-20T06:00:00Z"),
   };
@@ -92,8 +94,16 @@ describe("client isolation", () => {
 
   it("A's report goes only to A's chat and contains nothing of B", async () => {
     await runClient(deps, A);
-    expect(sent.map((s) => s.chatId)).toEqual(["chat-A"]);
-    expect(sent[0]!.html).not.toMatch(/Client B|B main|act_222/);
+    expect(sent.length).toBeGreaterThan(1); // report + decision messages
+    expect(new Set(sent.map((s) => s.chatId))).toEqual(new Set(["chat-A"]));
+    for (const m of sent) expect(m.html).not.toMatch(/Client B|B main|act_222/);
+    // A's decisions are stored under A, point at A's objects, and none exist for B.
+    const decisions = sb.tables["decisions"] ?? [];
+    expect(decisions.length).toBeGreaterThan(0);
+    for (const d of decisions) {
+      expect(d["client_id"]).toBe(A);
+      expect(String(d["object_id"])).toMatch(/^act_111-/);
+    }
     expect(analystInputs.join()).not.toMatch(/Client B|B main|act_222/);
   });
 

@@ -30,6 +30,7 @@ class FakeQuery {
 
   select() { return this; }
   eq(k: string, v: unknown) { this.filters.push([k, v]); return this; }
+  gte(k: string, v: unknown) { this.filters.push([`${k}>=`, v]); return this; }
   insert(rows: Row | Row[]) { this.op = "insert"; this.payload = rows; return this; }
   upsert(rows: Row[]) { this.op = "upsert"; this.payload = rows; return this; }
   update(v: Row) { this.op = "update"; this.payload = v; return this; }
@@ -38,7 +39,7 @@ class FakeQuery {
   maybeSingle() { this.mode = "maybe"; return this; }
 
   private matches(r: Row) {
-    return this.filters.every(([k, v]) => r[k] === v);
+    return this.filters.every(([k, v]) => (k.endsWith(">=") ? String(r[k.slice(0, -2)]) >= String(v) : r[k] === v));
   }
 
   private exec(): { data: unknown; error: null } {
@@ -108,4 +109,39 @@ export function fakeMetaFetch(calls: MetaCall[], failAccounts: Set<string> = new
     if (edge === "campaigns") return Response.json({ data: [{ id: `${act}-c1`, name: `${act} campaign`, effective_status: "ACTIVE" }] });
     return Response.json({ error: { message: "unknown path" } }, { status: 404 });
   }) as typeof fetch;
+}
+
+export interface SentMessage {
+  chatId: string;
+  html: string;
+  buttons?: { text: string; data: string }[][];
+  messageId: number;
+}
+
+/** Records every Telegram call instead of sending it. */
+export class FakeNotifier {
+  sent: SentMessage[] = [];
+  edits: { chatId: string; messageId: number; html: string }[] = [];
+  answers: { id: string; text: string }[] = [];
+  private nextId = 1000;
+
+  async send(chatId: string, html: string) {
+    this.sent.push({ chatId, html, messageId: this.nextId++ });
+  }
+  async sendWithButtons(chatId: string, html: string, buttons: { text: string; data: string }[][]) {
+    const messageId = this.nextId++;
+    this.sent.push({ chatId, html, buttons, messageId });
+    return messageId;
+  }
+  async editMessage(chatId: string, messageId: number, html: string) {
+    this.edits.push({ chatId, messageId, html });
+  }
+  async answerCallback(id: string, text: string) {
+    this.answers.push({ id, text });
+  }
+  async sendForceReply(chatId: string, html: string) {
+    const messageId = this.nextId++;
+    this.sent.push({ chatId, html, messageId });
+    return messageId;
+  }
 }
